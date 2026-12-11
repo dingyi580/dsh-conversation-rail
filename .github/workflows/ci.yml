@@ -14,6 +14,7 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci
+      - run: npm test
       - run: npm run typecheck
       - run: npm run build
       # lib/ 随仓库提交（从 GitHub 装的人不再构建一遍），所以它必须和 src 对得上。
