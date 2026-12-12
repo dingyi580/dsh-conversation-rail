@@ -111,7 +111,22 @@ const CSS = `
   transition: opacity .12s ease, background-color .12s ease, width .12s ease;
 }
 
-[${HOST_ATTR}] .dsh-rail-hit:hover .dsh-rail-bar { opacity: .9; }
+[${HOST_ATTR}] .dsh-rail-hit:hover .dsh-rail-bar,
+[${HOST_ATTR}] .dsh-rail-hit:focus-visible .dsh-rail-bar { opacity: .9; }
+
+/* 键盘焦点必须看得见：外框不受杠粗细影响，比单改 opacity 醒目。 */
+[${HOST_ATTR}] .dsh-rail-hit:focus-visible {
+  outline: 2px solid var(--dsw-alias-brand-primary, #4d6bfe);
+  outline-offset: 1px;
+  border-radius: 3px;
+}
+[${HOST_ATTR}] .dsh-rail-hit:focus:not(:focus-visible) { outline: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  [${HOST_ATTR}] .dsh-rail-hit[data-loading='1'] .dsh-rail-bar { animation: none; }
+  [${HOST_ATTR}] .dsh-rail-card,
+  [${HOST_ATTR}] .dsh-rail-bar { transition: none; }
+}
 
 [${HOST_ATTR}] .dsh-rail-hit[data-active='1'] .dsh-rail-bar {
   opacity: 1;
@@ -215,6 +230,12 @@ function ensureStyle(doc: Document): void {
 function quantizeMax(maxWeight: number): number {
   if (maxWeight <= 1) return 1
   return Math.pow(1.25, Math.ceil(Math.log(maxWeight) / Math.log(1.25)))
+}
+
+/** 界面语言跟随浏览器——与 index.ts 里槽位 label 的判定保持一致。 */
+function zh(): boolean {
+  const lang = typeof navigator === 'undefined' ? '' : (navigator.language ?? '')
+  return lang.toLowerCase().startsWith('zh')
 }
 
 /**
@@ -397,6 +418,15 @@ export function mountRail(doc: Document, deps: RailDeps): RailHandle {
       hit.dataset.railIndex = String(index)
       hit.dataset.seq = String(turn.seq)
       if (hit.title !== turn.question) hit.title = turn.question
+      // 读屏用户拿不到布局位置，报「第几轮 + 提问开头」；空轮次与卡片口径一致。
+      const ariaLabel = turn.question.length > 0
+        ? zh()
+          ? `第 ${index + 1} 轮 / 共 ${turns.length} 轮：${turn.question}`
+          : `Turn ${index + 1} of ${turns.length}: ${turn.question}`
+        : zh()
+          ? `第 ${index + 1} 轮 / 共 ${turns.length} 轮（提问已不在加载窗口内）`
+          : `Turn ${index + 1} of ${turns.length} (question outside the loaded window)`
+      if (hit.ariaLabel !== ariaLabel) hit.ariaLabel = ariaLabel
       const line = hit.firstElementChild
       const width = barWidth(turn.weight, maxWeight) + 'px'
       if (line instanceof HTMLElement && line.style.width !== width) line.style.width = width
@@ -464,7 +494,11 @@ export function mountRail(doc: Document, deps: RailDeps): RailHandle {
     turns.forEach((turn, index) => {
       const hit = hits[index]
       if (hit === undefined) return
-      hit.dataset.active = turn.seq === activeSeq ? '1' : '0'
+      const isActive = turn.seq === activeSeq
+      hit.dataset.active = isActive ? '1' : '0'
+      // 读屏播报「当前轮」；不活跃时移除属性而不是写 false（ARIA 规范写法）。
+      if (isActive) hit.setAttribute('aria-current', 'true')
+      else hit.removeAttribute('aria-current')
     })
   }
 
@@ -519,6 +553,21 @@ export function mountRail(doc: Document, deps: RailDeps): RailHandle {
   })
 
   track.addEventListener('mouseleave', closeCard)
+
+  // 键盘与读屏：Tab 聚焦等同于悬停，预览卡一样弹。
+  track.addEventListener('focusin', (event) => {
+    const target = event.target
+    const hit = target instanceof Element ? target.closest('.dsh-rail-hit') : null
+    if (!(hit instanceof HTMLElement)) return
+    const turn = turnOf(Number(hit.dataset.seq))
+    if (turn !== undefined) openCard(turn, hit)
+  })
+
+  // 焦点在杠之间移动时 focusout 先到、focusin 后到——只在焦点彻底离开轨道时才收卡。
+  track.addEventListener('focusout', (event) => {
+    const next = event.relatedTarget
+    if (!(next instanceof Node) || !track.contains(next)) closeCard()
+  })
 
   /**
    * 滚到某一行。刚补进来的历史要等 React 渲染完才有 DOM，重试几次再放弃。
