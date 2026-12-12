@@ -51,6 +51,7 @@
     "build": "tsc -p tsconfig.host.json && tsdown",
     "build:host": "tsc -p tsconfig.host.json",
     "build:client": "tsdown",
+    "test": "node --test",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.host.json --noEmit"
   },
   "exports": {
