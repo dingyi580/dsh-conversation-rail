@@ -72,6 +72,8 @@ function createHandler(ctx: HostContext): (req: Req, res: Res) => Promise<void> 
 
     try {
       const turns = await buildOutline(ctx.sessionQuery, sessionId)
+      // 过期条目顺手清掉：host 长期运行、会话越切越多，不清就只增不减
+      for (const [key, entry] of cache) if (now - entry.at >= CACHE_TTL_MS) cache.delete(key)
       cache.set(sessionId, { at: now, turns })
       send(res, 200, { ok: true, turns })
     } catch (error) {
