@@ -92,6 +92,20 @@ function textOf(blocks: unknown): string {
 }
 
 /**
+ * 按 UTF-16 长度截断并补省略号，但不把代理对（emoji、生僻字）拦腰切开——
+ * 切开后剩下的半个代理项会被渲染成 �。
+ * @param text - 原文。
+ * @param limit - 最多保留的 UTF-16 码元数。
+ * @returns 未超长时原样返回，否则截断后加「…」。
+ */
+function clip(text: string, limit: number): string {
+  if (text.length <= limit) return text
+  const last = text.charCodeAt(limit - 1)
+  const end = last >= 0xd800 && last <= 0xdbff ? limit - 1 : limit
+  return text.slice(0, end) + '…'
+}
+
+/**
  * 压成一行：去修饰、塌空白、截长度。
  * @param text - 原始文字。
  * @returns 适合当标题显示的单行文本。
@@ -102,7 +116,7 @@ function oneLine(text: string): string {
     .replace(INLINE_MARKS, '')
     .replace(WHITESPACE, ' ')
     .trim()
-  return flat.length > QUESTION_LIMIT ? flat.slice(0, QUESTION_LIMIT) + '…' : flat
+  return clip(flat, QUESTION_LIMIT)
 }
 
 /**
@@ -117,7 +131,7 @@ function proseOf(text: string): string {
     .map((line) => line.replace(LINE_ORNAMENT, '').replace(INLINE_MARKS, '').trim())
     .filter((line) => line.length > 0)
   const prose = lines.join('\n')
-  return prose.length > ANSWER_LIMIT ? prose.slice(0, ANSWER_LIMIT) + '…' : prose
+  return clip(prose, ANSWER_LIMIT)
 }
 
 /**
